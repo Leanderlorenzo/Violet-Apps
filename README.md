@@ -1,5 +1,7 @@
 # Violet Apps
 
+[Standalone VioletOS sources](native/) for MAD MAX, Dead West, Roadkill and the experimental Mulholland Drive port.
+
 ## On VioletOS
 
 [Download Violet Apps 2.0 for Mac and VioletOS](https://github.com/Leanderlorenzo/Violet-Apps/releases/download/violetos-v2.0.0/Violet-Apps-2.0.0.zip) · [Installation and pairing](violet/README.md)
