@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<title>Hurl Ink · Violet</title>
+<style>
+*{box-sizing:border-box}
+body,html{margin:0;overflow:hidden;background:#000000;overscroll-behavior:none;width:100%;height:100%;touch-action:none}
+body{display:grid;place-items:center}
+canvas{display:block;position:absolute;left:50%;top:50%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:crosshair;outline:none}
+</style>
+</head>
+<body>
+<canvas id="screen" width="360" height="800" aria-label="Hurl Ink. Tap or drag to move. Tap your character or press C to change between pistol and creature. Tap lab equipment or a barrel to break it. Tap the rounds or press R to reload. Tap the top center dots while idle or press N to load the next maze. In Creature mode tap the bottom center or press Space to jump. Tap a wall to spring onto it. Tap a floor spot, a guard or another wall to direct the rebound."></canvas>
+<script>
+'use strict';
+const canvas=document.querySelector('canvas');
+const ctx=canvas.getContext('2d',{alpha:false});
+let core,height=800,density=1,keys=new Set(),then=0,steering=false,left=false,right=false,hit=false,select=0,mouseAt=-1000,x=0,y=0,paused=false;
+const start=location.hash.slice(1).split('-');
+const rooms=['corridor','junction','vault','assay','distillation','containment'];
+const first=rooms.findIndex(name=>start.includes(name));
+const variant=(first<0?3:first)|(start.includes("creature")?8:0);
+let cap=2,budget=0,samples=0,requested=1,contactPending=false;
+function setDensity(rate){
+ density=rate;
+ canvas.width=360*rate;
+ canvas.height=height*rate;
+ if(core) core.display_density(rate);
+}
+function layout(){
+ // Both touch and pointer use native portrait coordinates.
+ height=Math.max(560,Math.min(900,Math.round(360*innerHeight/innerWidth)));
+ const scale=Math.min(innerWidth/360,innerHeight/height);
+ canvas.style.width=360*scale+'px';
+ canvas.style.height=height*scale+'px';
+ canvas.style.transform='translate(-50%,-50%)';
+ requested=Math.min(3,Math.max(1,Math.ceil(scale*(devicePixelRatio||1)-0.005)));
+ cap=2;budget=samples=0;if(core)core.resize(height);setDensity(requested);
+}
+layout();
+addEventListener('resize',layout);
+function place(e){
+ const r=canvas.getBoundingClientRect();
+ let u=(e.clientX-r.left)/r.width, t=(e.clientY-r.top)/r.height;
+ return [u*360,t*height];
+}
+// Audio starts inside a real gesture, including the first tap on a phone.
+// Keep the PCM copies outside WASM so memory growth cannot detach them.
+let sound,master;
+const clips=[], voices=new Set();
+function enableSound(){
+ if(!core)return;
+ try {
+   if(!sound){
+     const Context=window.AudioContext||window.webkitAudioContext;
+     if(!Context)return;
+     sound=new Context({latencyHint:'interactive'});
+     master=sound.createGain();master.connect(sound.destination);
+   }
+   if(sound.state!=='running')sound.resume().catch(()=>{});
+ }catch{ /* Touch and movement continue if no audio device is available. */ }
+}
+function hush(){
+ for(const s of voices)s.stop();
+ voices.clear();
+}
+function playCues(){
+ if(!master)return;
+ const count=core.cue_count();
+ if(!count)return;
+ const now=sound.currentTime;
+ const data=new DataView(core.memory.buffer,core.cues(),count*20);
+ for(let i=0;i<count;i++){
+   const p=20*i,id=data.getUint32(p,true);
+   if(!clips[id]){
+     const pcm=new Float32Array(core.memory.buffer,core.clip_samples(id),core.clip_size(id));
+     const buf=sound.createBuffer(1,pcm.length,48000);
+     buf.getChannelData(0).set(pcm);
+     clips[id]=buf;
+   }
+   const src=sound.createBufferSource(),vol=sound.createGain();
+   src.buffer=clips[id];src.playbackRate.value=data.getFloat32(p+4,true);
+   vol.gain.value=data.getFloat32(p+8,true);
+   src.connect(vol);
+   if(sound.createStereoPanner){
+     const pan=sound.createStereoPanner();
+     pan.pan.value=data.getFloat32(p+12,true);
+     vol.connect(pan).connect(master);
+   }else vol.connect(master);
+   if(voices.size>=48){const oldest=voices.values().next().value;oldest.stop();voices.delete(oldest)}
+   voices.add(src);src.onended=()=>voices.delete(src);
+   src.start(now+data.getFloat32(p+16,true));
+ }
+}
+for(const event of ['pointerdown','touchend','keydown'])addEventListener(event,enableSound,{capture:true,passive:true});
+function pointer(e,n){
+ if(n!==2||e.buttons)contactPending=true;
+ e.preventDefault();
+ if(!core)return;
+ if(n===1){canvas.setPointerCapture(e.pointerId);paused=false}
+ const [u,t]=place(e);
+ if(e.pointerType!=='mouse'){
+   mouseAt=-1e6;
+   steering=left=right=hit=false;
+   core.contact(e.pointerId,n,u,t);
+   return;
+ }
+ x=u;y=t;mouseAt=performance.now();
+ if(n===1){
+   if(e.button===2)right=true;
+   if(e.button===0){
+     steering=!held('KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight');
+     if(!steering && !core.jump_click(u,t))left=hit=true;
+   }
+ }
+ if(steering){
+   core.contact(-2,n,u,t);
+   mouseAt=-1e6;
+ }
+ if(n>=3)steering=left=right=false;
+}
+['pointerdown','pointermove','pointerup','pointercancel'].forEach((s,i)=>canvas.addEventListener(s,e=>pointer(e,i+1)));
+canvas.oncontextmenu=e=>e.preventDefault();
+function clear(){hush();keys.clear();select=0;steering=left=right=hit=false;core?.blur();then=0;mouseAt=-1e6}
+addEventListener('blur',clear);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
+addEventListener('keydown',e=>{
+ if(!core||e.metaKey||e.ctrlKey||e.altKey||!["Escape","KeyP","KeyC","KeyN","KeyR","Backspace","KeyK","KeyL","KeyI","KeyU","Digit1","Digit2","Digit3","KeyO","KeyJ","KeyF","Space","KeyE","KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowLeft","ArrowDown","ArrowRight","ShiftLeft","ShiftRight"].includes(e.code))return;
+ e.preventDefault();if(e.repeat)return;
+ if(e.code==='Escape'||e.code==='KeyP'){paused=!paused;hush();core.contact(-2,4,0,0);then=0;steering=left=right=hit=false;keys.clear();return}
+ const action={KeyR:5,KeyC:6,KeyN:8}[e.code];
+ if(action){select=action;paused=false;return}
+ const room={KeyO:0,KeyJ:1,KeyK:2,KeyL:3,KeyI:4,KeyU:5}[e.code];
+ if(e.code==='Backspace'||room!==undefined){
+  clear();core.reset(room??-1);paused=false;return
+ }
+ if(e.code==='KeyF'){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen?.();return}
+ if(e.code.startsWith('Digit')||e.code==='KeyE'){
+  select=e.code==='KeyE'?4:Number(e.code.slice(-1));paused=false;return;
+ }
+ if(e.code==='Space')hit=true;
+ paused=false;keys.add(e.code);
+});
+addEventListener('keyup',e=>keys.delete(e.code));
+const held=(...k)=>k.some(code=>keys.has(code));
+let frame,addr;
+function show(t){
+ requestAnimationFrame(show);
+ if(document.hidden||paused)return;
+ const idle=core.at_rest();
+ if(idle&&!contactPending&&!keys.size&&!hit&&!select&&then&&t-then<47)return;
+ contactPending=false;
+ const next=idle?requested:Math.min(requested,cap);
+ if(next!==density)setDensity(next);
+ const start=performance.now();
+ const dt=then?Math.min(.08,(t-then)/1000):0;then=t;
+ let dx=+held('KeyD','ArrowRight')-held('KeyA','ArrowLeft'),dy=+held('KeyS','ArrowDown')-held('KeyW','ArrowUp');
+
+ const flags=+(right||left||t-mouseAt<1150)+((hit||left||held('Space'))?4:0)+(select<<4);
+ const p=core.tick(dt,dx,dy,x,y,flags);
+ playCues();
+ select=0;
+ hit=false;
+ if(!frame||addr!==p||frame.width!==canvas.width||frame.height!==canvas.height||frame.data.buffer!==core.memory.buffer){
+   addr=p;frame=new ImageData(new Uint8ClampedArray(core.memory.buffer,p,canvas.width*canvas.height*4),canvas.width,canvas.height);
+ }
+ ctx.putImageData(frame,0,0);
+ // Avoid oscillations on a single expensive frame. Keep the idle pose
+ // at full backing resolution even on slower mobile browsers.
+ if(!idle){
+   budget+=Math.min(55,performance.now()-start);
+   if(++samples>=32){
+     const mean=budget/samples;
+     if(mean>42 && density>1)cap=density-1;
+     if(mean<11 && cap<Math.min(requested,2))cap++;
+     budget=samples=0;
+   }
+ }
+
+}
+WebAssembly.instantiate(Uint8Array.from(atob('__WASM__'),c=>c.charCodeAt(0))).then(({instance})=>{
+ core=instance.exports;core.init(height,variant);core.clip_count();core.display_density(density);requestAnimationFrame(show);
+});
+</script>
+</body>
+</html>

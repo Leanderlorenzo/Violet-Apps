@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,height=device-height,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#eeeae2">
+<title>Arrakis · Ink · Violet</title>
+<style>*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#eeeae2;color:#fce2ba}canvas{opacity:0;width:100vw;height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));margin-top:env(safe-area-inset-top);display:block;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}body.idle canvas{cursor:none}button:focus-visible{outline:3px solid #f9bb6e;outline-offset:2px;box-shadow:0 0 0 5px #382417;border-radius:8px}
+.huntButton{position:fixed;appearance:none;border:0;padding:0;background:transparent;color:transparent;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+</style>
+<noscript><p><a style="color:#ffdc9c" href="/v">Play Arrakis with tap controls</a></p></noscript>
+<canvas aria-label="Arrakis. Press space or tap to start. Steer with A and D. W and S control speed. Hold space to dive and release to breach. On touchscreens drag sideways, up for speed or down to dive. One pulse marks a harvester, two mark a heavy. Follow the spice scent and dive to sense farther. Use Pause or Escape to pause."></canvas>
+<script>
+(async()=>{
+ const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d',{alpha:false});
+ const wasm=Uint8Array.from(atob('__WASM__'),s=>s.charCodeAt());
+ const {instance:{exports:g}}=await WebAssembly.instantiate(wasm);
+ let touch=matchMedia('(pointer:coarse)').matches||(!matchMedia('(pointer:fine)').matches&&navigator.maxTouchPoints>0);
+ function controls(mobile){
+  if(mobile===touch)return;
+  touch=mobile;g.controlMode(mobile|0);ptr=-1;image=null;resizeDue=true;
+ }
+ let image,scale=1,ac,next=0,ptr=-1,last=0,idle=0,slow=0,fast=0,prev=0,prevSave=0;
+ const saveKey='arrakis-erg-2';
+ const saved=()=>new Uint8Array(g.memory.buffer,g.storage(),g.bytes());
+ function save(){
+  if(g.status(0)===0)return;
+  try{localStorage.setItem(saveKey,btoa(String.fromCharCode(...saved())))}catch{}
+ }
+ // Keep the last complete bitmap on screen until its successor is ready.
+ let pixelW=0,pixelH=0,resizeDue=true,painted=false;
+ // Hold the display and type at device density. Only scene shading
+ // adapts under sustained load, with a floor of one real scene sample
+ // per logical pixel on the 360 x 800 Violet glass.
+ let bestScale=1,floorScale=1;
+ function resize(){
+  resizeDue=false;
+  const width=canvas.clientWidth||innerWidth,height=canvas.clientHeight||innerHeight;
+  if(!width||!height){resizeDue=true;return}
+  const cap=touch?2100000:(g.status(0)===0?1550000:830000);
+  const ratio=Math.min(1920/width,(touch?2160:1440)/height,Math.sqrt(cap/width/height),devicePixelRatio)*(touch?1:scale);
+  const w=Math.max(160,Math.round(ratio*width)),h=Math.max(160,Math.round(ratio*height));
+  bestScale=Math.min(1,Math.sqrt(1180000/(w*h)));
+  floorScale=Math.min(1,Math.max(.34,380/Math.min(w,h)));
+  if(touch){
+   const start=Math.min(bestScale,Math.sqrt(728000/(w*h)));
+   scale=Math.max(floorScale,Math.min(bestScale,scale===1?start:scale));
+  }
+  g.sceneScale(touch?scale:1);
+  if(w===pixelW&&h===pixelH)return;
+  pixelW=w;pixelH=h;g.size(w,h);image=null;
+ }
+ g.size(Math.min(innerWidth,1920),Math.min(innerHeight,1440));
+ g.boot(touch|0,matchMedia('(prefers-reduced-motion:reduce)').matches|0);
+ try{const s=atob(localStorage.getItem(saveKey)||'');if(s.length===g.bytes()||s.length===g.bytes()-8){saved().set(Uint8Array.from(s,c=>c.charCodeAt(0)));g.restore()}}catch{}
+ resize();
+ window.violetSound?.bind(()=>!g.status(8),()=>{g.key(32,1);g.key(32,0);image=null;save()});
+ function sound(){
+  try{if(!ac)ac=new AudioContext({latencyHint:'interactive'});if(ac.state!=='running')ac.resume()}catch{}
+ }
+ let lastThump=0;
+ function feedback(){
+  const id=g.status(33);
+  if(id===lastThump)return;
+  lastThump=id;
+  if(!touch||document.hidden||g.status(0)!==1||g.status(9)||g.status(27)||!g.status(34)||g.status(36)<.24)return;
+  const heavy=!!g.status(35),ms=Math.round(9+g.status(36)*(heavy?28:18));
+  try{navigator.vibrate?.(heavy?[ms,204-ms,Math.round(ms*.73)]:ms)}catch{}
+ }
+ function stream(){
+  if(!ac||ac.state!=='running'||g.status(0)!==1||g.status(8))return;
+  const n=Math.min(8192,Math.floor(ac.sampleRate/24));
+  const pan=Math.sin(g.status(37))*.85;
+  next=Math.max(next,ac.currentTime+.002);
+  while(next<ac.currentTime+.066){
+   const b=ac.createBuffer(2,n,ac.sampleRate),s=ac.createBufferSource(),left=b.getChannelData(0),right=b.getChannelData(1);
+   const a=new Int16Array(g.memory.buffer,g.audio(n,ac.sampleRate),n);
+   const stereo=new Int16Array(g.memory.buffer,g.spatialTrack(),n);
+   const pulse=new Int16Array(g.memory.buffer,g.tremorTrack(),n);
+   for(let i=0;i<n;i++){
+    const dt=pulse[i]*pan+stereo[i];
+    left[i]=(a[i]-dt)/32768;right[i]=(a[i]+dt)/32768;
+   }
+   s.buffer=b;s.connect(ac.destination);s.start(next);next+=n/ac.sampleRate;
+  }
+ }
+ const key={KeyA:1,ArrowLeft:1,KeyD:2,ArrowRight:2,KeyW:4,ArrowUp:4,KeyS:8,ArrowDown:8,Space:16,Enter:16,KeyM:32,KeyC:1024,KeyV:64,Escape:128,KeyP:128,KeyH:256,KeyR:512,KeyT:2048};
+ function keyboard(e){
+  const k=key[e.code];if(e.target?.tagName==='BUTTON'&&(k===16))return;
+  if(!k||e.metaKey||e.altKey||e.ctrlKey)return;
+  e.preventDefault();if(!e.repeat){if(e.type==='keydown'){if(k<=16)controls(false);sound()}g.key(k,e.type==='keydown');image=null;}
+ }
+ addEventListener('keydown',keyboard);addEventListener('keyup',keyboard);
+ function input(e){
+  idle=performance.now();document.body.classList.remove('idle');
+  const down=e.type==='pointerdown',move=e.type==='pointermove';
+  if(down&&ptr===-1){
+   if(e.pointerType)controls(e.pointerType==='touch'||e.pointerType==='pen');
+   ptr=e.pointerId;canvas.setPointerCapture(ptr);sound()
+  }
+  if(ptr!==e.pointerId)return;
+  const bounds=canvas.getBoundingClientRect();
+  g.contact(down?1:move?2:3,(e.clientX-bounds.left)*pixelW/bounds.width,(e.clientY-bounds.top)*pixelH/bounds.height);
+  if(!move){image=null;if(!down)ptr=-1}
+ }
+ for(const k of ['pointerdown','pointerup','pointercancel','pointermove','lostpointercapture'])canvas.addEventListener(k,input);
+ canvas.oncontextmenu=e=>e.preventDefault();
+ addEventListener('resize',()=>{g.contact(3,0,0);ptr=-1;resizeDue=true;menuState='';image=null});
+ function pause(){g.pauseGame();save();image=null;ptr=-1;last=0;}
+ addEventListener('blur',pause);addEventListener('pagehide',pause);document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+ // The canvas paints the lettering. Use the same layout for real
+ // buttons so Tab, Enter, touch and assistive controls share one target.
+ const labels=['','Begin','Controls','Settings','New hunt','Sound','Motion','Sky','Back','Start over','Cancel','Pause','New hunt'];
+ const skies=['Daylight','Solar eclipse','Sunset','Night','Lunar eclipse','Dawn'];
+ const buttons=[];
+ let menuState='';
+ function light(id,held=0){g.menuFocus(id,held);image=null}
+ if(document.createElement&&document.body?.append){
+  for(let id=1;id<labels.length;id++){
+   const b=document.createElement('button');
+   b.type='button';b.hidden=true;b.className='huntButton';
+   b.onfocus=b.onpointerenter=()=>light(id);
+   b.onblur=b.onpointerleave=b.onpointercancel=()=>light(0);
+   b.onpointerdown=e=>{
+    if(e.pointerType)controls(e.pointerType==='touch'||e.pointerType==='pen');
+    light(id,1);
+   };
+   b.onpointerup=()=>light(id);
+   b.onclick=()=>{
+    if(b.hidden||!g.menuRect(id,2))return;
+    sound();g.menuAction(id);last=0;image=null;ptr=-1;
+    if(g.status(0)!==1)save();
+   };
+   document.body.append(b);buttons[id]=b;
+  }
+ }
+ function syncMenu(){
+  if(!buttons.length)return;
+  const mode=g.status(0),panel=g.status(52);
+  const key=[mode,panel,g.status(54),g.status(8),g.status(9),g.status(26),pixelW,pixelH].join('/');
+  if(menuState===key)return;
+  menuState=key;
+  const rect=canvas.getBoundingClientRect();
+  for(let id=1;id<buttons.length;id++){
+   const b=buttons[id],w=g.menuRect(id,2);
+   b.hidden=!w;
+   if(!w)continue;
+   let name=labels[id];
+   if(id===1&&mode===2)name='Resume';
+   if(id===5)name+=g.status(8)?' off':' on';
+   if(id===6)name+=g.status(9)?' reduced':' full';
+   if(id===7)name+=' '+skies[g.status(26)];
+   b.setAttribute('aria-label',name);
+   b.style.left=rect.left+rect.width*g.menuRect(id,0)+'px';
+   b.style.top=rect.top+rect.height*g.menuRect(id,1)+'px';
+   b.style.width=rect.width*w+'px';
+   b.style.height=rect.height*g.menuRect(id,3)+'px';
+  }
+ }
+ function frame(t){
+  requestAnimationFrame(frame);
+  let mode=g.status(0);
+  const dt=last?Math.min(.12,(t-last)*.001):.0167;
+  if(prev===0&&mode===1){scale=1;slow=fast=0;resizeDue=true;last=0;}
+  if(resizeDue)resize();
+  if(resizeDue)return;
+  if(image&&mode>=2&&dt<.0985)return;
+  const changedMode=mode!==prev;
+  if(mode===0&&image&&dt<.0985)return;
+  const start=performance.now();
+  g.advance(last?dt:.0167);last=t;prev=mode;
+  const p=g.pixels();
+  if(!image)image=new ImageData(new Uint8ClampedArray(g.memory.buffer,p,4*pixelW*pixelH),pixelW,pixelH);
+  // Assigning either dimension clears the canvas, even if the value is
+  // unchanged. Commit a real size change and the new pixels in one paint.
+  if(canvas.width!==pixelW)canvas.width=pixelW;
+  if(canvas.height!==pixelH)canvas.height=pixelH;
+  ctx.putImageData(image,0,0);
+  if(!painted){if(canvas.style)canvas.style.opacity='1';painted=true}
+  syncMenu();feedback();stream();
+  if(mode!==0&&(changedMode||g.status(0)!==mode||(mode===1&&(t-prevSave>1000||g.status(23)>0)))){save();prevSave=t}
+  if(t-idle>1700&&mode===1)document.body.classList.add('idle');else document.body.classList.remove('idle');
+  if(mode===1){
+   const cost=performance.now()-start;
+   if(touch){
+    // Hysteresis prevents visible hunting on uneven animation frames.
+    slow=cost>31?slow+1:Math.max(0,slow-.65);
+    fast=cost<19?fast+1:Math.max(0,fast-2);
+    if(slow>=8&&scale>floorScale){
+     scale=Math.max(floorScale,scale*.88);g.sceneScale(scale);slow=fast=0;
+    }else if(fast>=66&&scale<bestScale){
+     scale=Math.min(bestScale,scale*1.09);g.sceneScale(scale);slow=fast=0;
+    }
+    return;
+   }
+   slow=cost>22?slow+1:Math.max(0,slow-.45);
+   fast=cost<10?fast+1:Math.max(0,fast-2);
+   if(slow>9&&scale>.52){scale*=.87;resizeDue=true;slow=fast=0}
+   if(fast>130&&scale<.99){scale=Math.min(1,scale*1.08);resizeDue=true;slow=fast=0}
+  }
+ }
+ requestAnimationFrame(frame);
+})().catch(e=>{document.body.textContent='Arrakis could not start. '+e.message;console.error(e)})
+</script>
+<!-- Font licenses
+__LICENSE__
+-->
+</html>

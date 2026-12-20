@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#080608"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:,"><title>Night Shift · Ink · Violet</title>
+<style>
+*{box-sizing:border-box;touch-action:none;overscroll-behavior:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+html,body{margin:0;background:#080608;color:#dedbd4;overflow:hidden}
+body{position:fixed;inset:0;inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);display:grid;place-items:center}
+canvas{image-rendering:auto;display:block;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);outline:none}
+</style></head>
+<body><div id="boot"></div><canvas aria-label="Night Shift. Ink edition. You wear the brighter gray suit with a red tie. Tap the floor to move. Close encounters trigger automatically. Tap a guard to follow them and give them priority. Two white rings ripple out from a floor tap and fade. A white outline marks the selected guard. The top counter shows total kills and kills left to unlock the lift. Each lift requires two kills on its floor. On the last floor find the director. Pause at the top right." tabindex="0"></canvas>
+<script>
+/* Credits
+__LICENSE__
+*/
+(async()=>{
+ const c=document.querySelector("canvas"),ctx=c.getContext('2d',{alpha:false});
+ const blob=Uint8Array.from(atob("__WASM__"),v=>v.charCodeAt(0));
+ const {instance:{exports:game}}=await WebAssembly.instantiate(blob,{});
+ let img,w,h,ratio,id,ac,next=0,prev=0,paused=false,cache='';
+ const load=()=>{try{return JSON.parse(localStorage.getItem("sunfall.v1"))||{}}catch{return {}}};
+ const embedded=parent!==window&&new URLSearchParams(location.search).get("violet")==="1";
+ const signal=(type,fields={})=>{if(embedded)parent.postMessage({type:"violet:nightshift-"+type,...fields},location.origin)};
+ let visible=true,started=false;
+ function suspend(){
+  prev=0;game.contact(3,0,0);game.pauseGame();id=null;paused=false;next=0;ac?.suspend();
+ }
+ let saved=load();
+ if(embedded){
+  // The host supplies a 360 by 800 CSS phone panel and transforms that
+  // panel for each device. Ignore the outer browser's emulated screen.
+  Object.assign(document.body.style,{inset:"0 auto auto 0",width:"360px",height:"800px"});
+  saved=await new Promise(resolve=>{
+   let timer=setTimeout(()=>{removeEventListener('message',accept);resolve({})},1200)
+   function accept(e){
+    if(e.source!==parent||e.origin!==location.origin||e.data?.type!=="violet:nightshift-prefs")return
+    clearTimeout(timer);removeEventListener('message',accept);resolve(e.data.value||{})
+   }
+   addEventListener('message',accept);signal("boot")
+  });
+  addEventListener("message",e=>{
+   if(e.source!==parent||e.origin!==location.origin||e.data?.type!=="violet:nightshift-active")return
+   visible=!!e.data.active;prev=0;
+   if(!visible)suspend()
+  });
+ }
+ let detail=1,windowCost=0,windowCount=0,fitWidth,fitHeight
+ function resize(){
+  // The body excludes the notch and system gesture strip in both orientations.
+  const cw=document.body?.clientWidth||innerWidth,ch=document.body?.clientHeight||innerHeight;
+  const a=Math.min(cw,ch*.61),b=Math.min(ch,cw*2.55);
+  if(a!==fitWidth||b!==fitHeight){
+   if(id!=null){game.contact(3,0,0);id=null;}
+   fitWidth=a;fitHeight=b;
+   detail=1;windowCost=windowCount=0;
+  }
+  const short=Math.min(a,b);
+  ratio=Math.min((a<b?720:1152)/a,(a<b?1152:720)/b,Math.min(424/short,Math.max(1,360/short)))*detail;
+  w=Math.round(a*ratio);h=Math.round(b*ratio);
+  c.width=w;c.height=h;
+  c.style.width=a+'px';c.style.height=b+'px';
+  game.size(w,h);game.density(ratio);img=null;paused=false;
+ }
+ resize();addEventListener("resize",resize);
+ if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{
+  const {clientWidth:x,clientHeight:y}=document.body;
+  if(fitWidth!==Math.min(x,y*.61)||fitHeight!==Math.min(y,x*2.55))resize();
+ }).observe(document.body);
+ game.boot([0,1,2,3,4].includes(saved.floor)?saved.floor:0,+!!saved.mute);
+ if(game.status(1))game.restore(saved.down|0,saved.alerts|0,saved.seconds|0);
+ document.getElementById('boot').remove();
+ window.violetSound?.bind(()=>!game.status(2),()=>{game.toggleSound();paused=false;note()});
+ function note(){
+   const str=JSON.stringify({floor:game.status(0)==4?0:game.status(1),mute:game.status(2),down:game.status(7),alerts:game.status(8),seconds:game.status(9)});
+   if(str!==cache){cache=str;if(embedded){signal("save",{value:JSON.parse(str)});return}try{localStorage.setItem("sunfall.v1",str)}catch{}}
+ }
+ function pump(){
+   if(!ac||ac.state!=='running'||paused||game.status(2))return;
+  const rate=ac.sampleRate;
+  const now=ac.currentTime;
+  next=Math.max(now,next);
+  while(next<now+.053){
+   const n=rate>64000?1024:512,ptr=game.audio(n,rate);
+   const data=new Int16Array(game.memory.buffer,ptr,n),audio=ac.createBuffer(1,n,rate),v=audio.getChannelData(0);
+   for(let i=0;i<n;i++)v[i]=data[i]/32768;
+   const src=ac.createBufferSource();src.buffer=audio;src.connect(ac.destination);src.start(next);next+=n/rate;
+  }
+ }
+ let due=0;
+ function animate(t){
+  if(!document.hidden&&visible){
+   if(!paused){
+    game.advance(prev?Math.min(.09,(t-prev)*.001):.016);
+    if(t+.75>=due||!img||game.status(0)===1){
+    if(!due||due<t-85)due=t;
+    due+=50;
+    const paintStart=performance.now()
+    const ptr=game.pixels();
+    if(!img)img=new ImageData(new Uint8ClampedArray(game.memory.buffer,ptr,w*h*4),w,h);
+    ctx.putImageData(img,0,0);if(!started){started=true;signal("ready")}
+    paused=game.status(0)===1;
+    note();
+    // Lower raster density only after sustained slow draws. Advances, contact
+    // coordinates and world scale stay independent of the back buffer.
+    if(game.status(0)===0){
+     windowCost+=Math.min(42,performance.now()-paintStart);
+     windowCount++;
+     if(windowCount>=60&&id==null){
+      const side=Math.min(w,h);
+      if(windowCost/windowCount>32&&side>476){
+       detail*=Math.max(.86,476/side)
+       resize()
+      }else if(windowCost/windowCount>37&&side>324&&side<=476){
+       detail*=Math.max(.9,324/side)
+       resize()
+      }
+      windowCost=windowCount=0
+     }
+    }
+   }
+   }
+   pump();
+  }
+  prev=t;requestAnimationFrame(animate);
+ }
+ function contact(e,k){
+   if(k===1){
+    if(id!=null||e.button!==0||e.isPrimary===false)return;
+    id=e.pointerId;
+    try{c.setPointerCapture(id)}catch{}
+    try{ac=ac||new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});if(ac.state!=='running')ac.resume()}catch{}
+   }
+   if(id!==e.pointerId)return;
+   const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+   game.contact(k,Math.max(0,Math.min(w-1,x*w)),Math.max(0,Math.min(h-1,y*h)));
+   if(k===3)id=null;
+   paused=false;if(k===1)due=0;e.preventDefault();
+ }
+ ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'].forEach((v,k)=>c.addEventListener(v,e=>contact(e,Math.min(k+1,3)),{passive:false}));
+ c.oncontextmenu=e=>e.preventDefault();
+ document.addEventListener("visibilitychange",()=>{prev=0;if(document.hidden)suspend()});
+ addEventListener("pagehide",()=>ac?.close());
+ addEventListener('keydown',e=>{
+   if(e.key!=='Escape'||e.repeat)return;
+   if(embedded&&paused){signal("exit");return}
+   game.togglePause();paused=false;due=0;
+   if(game.status(0)===0&&ac?.state==='suspended')ac.resume();
+ });
+ requestAnimationFrame(animate);
+})().catch(e=>{document.body.textContent=String(e)});
+</script></body></html>

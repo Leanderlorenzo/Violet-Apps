@@ -1,0 +1,15 @@
+{
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.12.0",
+    "esbuild": "^0.27.3",
+    "playwright": "^1.60.0",
+    "three": "^0.170.0"
+  },
+  "name": "violet",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs main --release",
+    "test": "node build.mjs main && node look.mjs && node motion.mjs && node menu.mjs && node keyboard.mjs && node parry.mjs && node tour.mjs && node pad.mjs && node checks.mjs && node special.mjs && node objects.mjs && node timing.mjs && node reactions.mjs && node impact.mjs && node combo.mjs && node journey.mjs && node lanes.mjs && node breakables.mjs && node bot.mjs run touch && node mobile.mjs",
+    "mobile": "node build.mjs main && node mobile.mjs both"
+  }
+}

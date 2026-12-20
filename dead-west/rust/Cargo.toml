@@ -1,0 +1,29 @@
+# The Violet Agent's app workspace (tools/agent_build.py setup makes it).
+# Every folder in apps/ is an app for the phone.
+[workspace]
+resolver = "2"
+members = ["apps/*"]
+
+[workspace.dependencies]
+violet = { path = ".build/violet", default-features = false }
+
+[profile.release]
+strip = "symbols"
+lto = "thin"
+panic = "abort"
+
+# Quick builds for the phone: no LTO, opt-level 1 for fast codegen, parallel codegen, cached between builds.
+[profile.agent]
+inherits = "release"
+opt-level = 1
+lto = false
+codegen-units = 16
+incremental = true
+strip = "symbols"
+panic = "abort"
+
+[profile.dev]
+opt-level=2
+
+[profile.release.package.highmoon]
+opt-level=3

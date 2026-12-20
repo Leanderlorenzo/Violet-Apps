@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#150f0d">
+<meta name="description" content="A quiet crossing of six shifting dune fields. Tread softly, draw the worms away, or risk a ride. Play Sandwake on Violet.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Sandwake · Ink · Violet</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+body,html{background:#150f0d;color:#ffe9bb;margin:0;height:100%;width:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+main{position:fixed;inset:0;display:grid;place-items:center;touch-action:none}
+canvas{image-rendering:auto;display:block;touch-action:none;outline:none;cursor:crosshair;-webkit-tap-highlight-color:transparent}
+</style>
+</head><body>
+<main><canvas tabindex="0" aria-label="Sandwake. Tap to begin. Drag to walk, farther to run. Tap the lower right to set a thumper. Move 7 to 20 metres from the thumper on sand. Stop inside the gold band. Tap Ride on the flash, then let go. On touch screens the worm steers to the next stone automatically. Tap the top right to pause. On keyboard press Space to start. Walk with WASD or arrows, C to tread softly, Shift to run. Press Space to plant and once more on the flash to mount. Hold A to steer left or D to steer right. Escape pauses."></canvas></main>
+<script>
+(async()=>{
+'use strict'
+const c=document.querySelector('canvas'),ctx=c.getContext('2d',{alpha:false,desynchronized:true})
+const embedded=parent!==window&&new URLSearchParams(location.search).has('violet')
+const saveKey='violet-sandwake-ink-v1'
+const notify=(kind,value)=>parent.postMessage({type:'violet:sandwake-'+kind,value},'*')
+const valid=p=>Array.isArray(p)&&p.length===3&&p.every(Number.isInteger)&&p[0]>=0&&p[0]<6&&(p[1]===0||p[1]===1)&&p[2]>=0&&p[2]<997
+const prefs=new Promise(resolve=>{
+ if(embedded){
+  const receive=e=>{
+   if(e.source!==parent||e.data?.type!=='violet:sandwake-prefs')return
+   removeEventListener('message',receive)
+   resolve(e.data.value)
+  }
+  addEventListener('message',receive)
+  notify('boot')
+  setTimeout(()=>resolve(null),1800)
+ }else{
+  let p
+  try{p=JSON.parse(localStorage.getItem(saveKey))}catch{}
+  resolve(p)
+ }
+})
+const bytes=Uint8Array.from(atob('__WASM__'),c=>c.charCodeAt(0))
+const {instance:{exports:g}}=await WebAssembly.instantiate(bytes)
+const saved=await prefs,initial=valid(saved)?saved:[0,0,0]
+const coarse=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0
+const keys=new Set()
+let w,h,frame,soundCtx,first=null,last=0,prev='',lastSaved='',lastPaint=-100,level=0,lag=0,clearRun=0,dirty=true
+function release(){
+ keys.clear();first=null;g.contact(3,0,0);g.move(0,0,0)
+}
+function resize(){
+ // The interactive Violet bezel has a fixed 360 x 800 logical display.
+ // Keep the in-frame drawing surface independent of host viewport zoom.
+ const wide=innerWidth>innerHeight
+ const vw=embedded?(wide?800:360):innerWidth,vh=embedded?(wide?360:800):innerHeight
+ if(embedded){
+  c.parentElement.style.width=vw+'px'
+  c.parentElement.style.height=vh+'px'
+ }
+ if(vw<1||vh<1)return
+ const aspect=Math.max(.375,Math.min(3.15,vw/vh))
+ // Aim for a full-rate follow camera. If a device cannot keep up,
+ // trim the pixel count in steps without changing the field of view.
+ const budget=level===0?(coarse&&aspect>1?426000:519000):level===1?320000:148000
+ const shortEdge=level===2?0:aspect<1?(level===0?Math.ceil(480/aspect):0):aspect<2.55?424:0
+ const cap=level===2?(wide?288:632):(wide?540:1152)
+ const big=Math.round(Math.min(cap,Math.max(shortEdge,Math.sqrt(budget/aspect))))
+ const nh=Math.max(212,big,Math.ceil(240/aspect))
+ const nw=Math.min(1280,Math.max(240,Math.round(nh*aspect)))
+ const scale=Math.min(vw/nw,vh/nh)
+ const ww=Math.round(nw*scale),hh=Math.round(nh*scale)
+ c.style.width=ww+'px';c.style.height=hh+'px'
+ if(nw!==w||nh!==h){
+  if(w&&Math.abs(w/h-nw/nh)>.1)release()
+  c.width=w=nw;c.height=h=nh;g.size(w,h)
+  frame=null
+ }
+ const style=getComputedStyle(document.body)
+ const edge=(k,gap)=>Math.max(0,Math.ceil(((parseFloat(style[k])||0)-gap*.5)/scale))
+ g.insets(edge('paddingLeft',vw-ww),edge('paddingTop',vh-hh),edge('paddingRight',vw-ww),edge('paddingBottom',vh-hh),+embedded)
+ dirty=true
+}
+resize()
+addEventListener('resize',resize)
+window.visualViewport?.addEventListener('resize',resize)
+g.boot(initial[2],initial[0],initial[1]);g.touchMode(+(coarse||embedded))
+function audio(){
+ if(!soundCtx){
+  try{
+   soundCtx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'})
+   const processor=soundCtx.createScriptProcessor(2048,0,1)
+   processor.onaudioprocess=ev=>{
+    const out=ev.outputBuffer.getChannelData(0),p=g.audio(out.length,soundCtx.sampleRate)
+    const src=new Int16Array(g.memory.buffer,p,out.length)
+    for(let i=0;i<out.length;i++)out[i]=src[i]/32768
+   }
+   processor.connect(soundCtx.destination);soundCtx.node=processor
+  }catch{}
+ }
+ if(soundCtx&&soundCtx.state!=='running')soundCtx.resume().catch(()=>{})
+}
+function point(e,type){
+ const r=c.getBoundingClientRect()
+ g.contact(type,(e.clientX-r.left)*w/r.width,(e.clientY-r.top)*h/r.height)
+}
+function exit(){
+ release();g.pauseGame()
+ soundCtx?.suspend().catch(()=>{})
+ notify('exit')
+}
+c.onpointerdown=e=>{
+ if(e.button>0)return
+ e.preventDefault()
+ c.focus({preventScroll:true})
+ g.touchMode(e.pointerType!=='mouse'||coarse||embedded);dirty=true
+ const mode=g.status(0)
+ point(e,first===null?1:4)
+ if(embedded&&g.status(26)){exit();return}
+ audio()
+ if(g.status(0)===3){release();return}
+ if(mode===1&&first===null&&g.status(27)){
+  first=e.pointerId
+  c.setPointerCapture(first)
+ }
+}
+c.onpointermove=e=>{if(first===e.pointerId)point(e,2)}
+c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{
+ if(first===e.pointerId){first=null;g.contact(3,0,0)}
+}
+c.oncontextmenu=e=>e.preventDefault()
+const bindings={Space:1,Escape:2,KeyP:2,KeyM:3,KeyR:4,KeyN:5,KeyH:6}
+addEventListener('keydown',e=>{
+ if(e.metaKey||e.altKey||e.ctrlKey)return
+ if(!/^(Arrow|Key[WASDCPMRNFH]|Shift|Space|Enter|Escape)/.test(e.code))return
+ e.preventDefault();if(e.repeat||keys.has(e.code))return
+ if(e.code==='Escape'&&embedded&&g.status(0)!==1){exit();return}
+ audio();g.touchMode(0);keys.add(e.code);dirty=true
+ if(e.code==='KeyF'){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen?.().catch(()=>{})}
+ else if(e.code==='Enter'&&g.status(0)!==1)g.key(1)
+ else if(bindings[e.code])g.key(bindings[e.code])
+ else if(g.status(0)===0&&/^(Arrow|Key[WASD])/.test(e.code))g.key(1)
+ if(g.status(0)===3)release()
+})
+addEventListener('keyup',e=>keys.delete(e.code))
+function pause(){
+ release();g.pauseGame();dirty=true;last=0
+ if(soundCtx?.state==='running')soundCtx.suspend().catch(()=>{})
+}
+addEventListener('blur',pause);addEventListener('pagehide',pause)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
+const down=(a,b)=>+(keys.has(a)||keys.has(b))
+function loop(now){
+ const riding=g.status(4)===5
+ const x=riding ? +keys.has('KeyD')-keys.has('KeyA') : down('KeyD','ArrowRight')-down('KeyA','ArrowLeft')
+ const z=riding ? 0 : down('KeyW','ArrowUp')-down('KeyS','ArrowDown')
+ const effort=keys.has('KeyC') ? .28 : down('ShiftLeft','ShiftRight') ? 1 : .68
+ g.move(x,z,x||z ? effort : 0)
+ g.advance(last?Math.max(0,(now-last)/1000):0);last=now
+ // Release the walking thumb at the catch. A key held through the
+ // dismount should never send the rider walking off the new shelf.
+ if(!riding&&g.status(4)===5)first=null
+ if(riding&&g.status(4)!==5)keys.clear()
+ const mode=g.status(0)
+ const state=g.status(1)+':'+g.status(2)+':'+g.status(3)
+ if(state!==lastSaved){
+  const p=[g.status(1),g.status(2),g.status(3)]
+  if(embedded)notify('save',p)
+  else try{localStorage.setItem(saveKey,JSON.stringify(p))}catch{}
+  lastSaved=state
+ }
+ const wait=1000/(mode===1?60:30)
+ if(w&&(dirty||mode!==prev||((mode!==3||g.status(28))&&now-lastPaint>=wait-1))){
+  const start=performance.now()
+  const ptr=g.pixels()
+  if(!frame||frame.data.buffer!==g.memory.buffer)frame=new ImageData(new Uint8ClampedArray(g.memory.buffer,ptr,w*h*4),w,h)
+  ctx.putImageData(frame,0,0)
+  const elapsed=now-lastPaint
+  lastPaint=dirty||mode!==prev||elapsed>wait*3?now:lastPaint+wait*Math.max(1,Math.floor((elapsed+1)/wait))
+  prev=mode;dirty=false
+  if(mode===1){
+   const cost=performance.now()-start
+   // Only switch after sustained pressure. A short breach or the
+   // first compiled frames should never cause a permanent downgrade.
+   lag=Math.max(0,lag+(cost>14.6?1:elapsed>24&&cost>10?.6:-.4))
+   clearRun=cost<8.7&&elapsed<23?clearRun+1:0
+   if((lag>=14&&level<2)||(clearRun>=300&&level>0)){
+    level+=lag>=14?1:-1
+    lag=clearRun=0
+    resize()
+   }
+  }
+ }
+ requestAnimationFrame(loop)
+}
+loop(performance.now())
+if(embedded)notify('ready')
+})().catch(e=>{document.body.textContent='Sandwake needs a WebAssembly browser. '+e})
+</script>
+</body></html>

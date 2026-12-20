@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Roadkill</title>
+  <link rel="stylesheet" href="../browser.css">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="os-screen os-in-app"><div class="os-app" data-app="hop"></div></main>
+  <script data-violet-sound="roadkill" data-dock=".os-app" data-ink="dark" data-left="" src="../sound/control.js"></script>
+  <script type="module">
+    import {mount} from '../browser.js'
+    import {hop} from './hop.js'
+    mount(hop)
+  </script>
+</body>
+</html>

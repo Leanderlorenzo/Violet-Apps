@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Violet Games</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0; background:#222d2e; color:#fffef8; font:16px/1.5 system-ui,sans-serif}
+main {width:min(92%,940px); margin:auto; padding:clamp(24px,6vh,72px) 0}
+header {display:flex; align-items:center; justify-content:space-between; margin-bottom:30px}
+h1 {font-size:clamp(37px,8vw,76px); font-weight:600; line-height:1.1; letter-spacing:-.066em; margin:0}
+svg {width:clamp(66px,16vw,126px); transform:rotate(9deg); margin-right:1%}
+ol {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 6%; list-style:none; padding:0; margin:0; counter-reset:track}
+li {border-top:1px solid #ffffff40; counter-increment:track}
+a {display:flex; align-items:center; padding:15px 6px; gap:12px; text-decoration:none; color:inherit; min-height:58px}
+a:before,small {font:13px ui-monospace,monospace; opacity:.7}
+a:before {content:counter(track,decimal-leading-zero); margin-right:4px}
+span {font-size:clamp(20px,2.4vw,25px); line-height:1.2; letter-spacing:-.035em}
+small {margin-left:auto}
+a:after {content:""; border:solid currentColor; border-width:2px 2px 0 0; width:8px; height:8px; transform:rotate(45deg); margin:0 7px 0 4px}
+a:is(:hover,:focus-visible) {background:#fffef8; color:#222d2e}
+footer {border-top:1px solid #ffffff40; padding-top:18px; font-size:14px; color:#ccd6d4}
+p {margin:3px 0}
+@media(max-width:730px) {ol {grid-template-columns:1fr} a {padding:14px 4px}}
+</style>
+<main>
+<header>
+<h1>Violet Games</h1>
+<svg viewBox="0 0 134 94" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M44 23C25 15 14 26 9 49 4 70 1 86 12 88Q20 91 40 68L91 67C100 75 111 91 120 85 132 80 123 45 119 35Q113 12 88 22C69 24 63 21 43 23"/>
+  <path d="M22 46 45 44M33 34 34 56M57 56 64 55M72 55 78 55M61 20Q60 7 75 6L92 4"/>
+  <path stroke-width="8" d="M92 47l1 1M105 37v1"/>
+</svg>
+</header>
+<ol>
+<li><a href="Titles/Arrakis.html"><span>Arrakis</span><small>Ink</small></a></li>
+<li><a href="Titles/Sunslip.html"><span>Sunslip</span><small></small></a></li>
+<li><a href="Titles/Night-Shift.html"><span>Night Shift</span><small>Ink</small></a></li>
+<li><a href="Titles/Sandwake.html"><span>Sandwake</span><small>Ink</small></a></li>
+<li><a href="Titles/Dead-Air.html"><span>Dead Air</span><small></small></a></li>
+<li><a href="Titles/Dead-West.html"><span>Dead West</span><small></small></a></li>
+<li><a href="Titles/Typewriter.html"><span>Typewriter</span><small>App</small></a></li>
+<li><a href="Titles/Scanner.html"><span>Scanner</span><small>App</small></a></li>
+<li><a href="Titles/MAD-MAX.html"><span>MAD MAX</span><small></small></a></li>
+<li><a href="Titles/Mulholland-Drive.html"><span>Mulholland Drive</span><small>Crossfire</small></a></li>
+<li><a href="Titles/Out-of-Office.html"><span>Out of Office</span><small></small></a></li>
+<li><a href="Titles/Synth.html"><span>Synth</span><small>App</small></a></li>
+<li><a href="Titles/Sketch.html"><span>Sketch</span><small>App</small></a></li>
+<li><a href="Titles/Roadkill.html"><span>Roadkill</span><small></small></a></li>
+</ol>
+<footer>
+<p>Open a title in a WebGL 2 browser. Use Back to return to the collection.</p>
+<p>Scanner’s sample works offline. Live scans need camera access, HTTPS or localhost, and an internet connection for product lookups.</p>
+</footer>
+</main>
+</html>

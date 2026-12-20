@@ -1,0 +1,43 @@
+:root {
+  --fp-margin: 16px;
+  --fp-pad: 12px;
+  --fp-pad-lg: 20px;
+  --fp-seam: 8px;
+  --fp-space-2: 2px;
+  --fp-space-4: 4px;
+  --fp-space-8: 8px;
+  --fp-shape-key: 18px;
+  --fp-shape-tile: 26px;
+  --fp-shape-round: 50%;
+  --fp-size-control-md: 48px;
+  --fp-duration-quick: .14s;
+  --fp-duration-base: .25s;
+  --fp-ease-standard: ease;
+  --fp-spring-snap-duration: .25s;
+  --fp-spring-snap: ease-out;
+  --fp-type-caption: 14px system-ui;
+  --fp-font-family-sans: system-ui, sans-serif;
+  --fp-key: #fff;
+  --fp-ink-1: #101011;
+  --fp-ink-3: #69696b;
+  --fp-recess: #eeeef0;
+  --fp-line-strong: #c4c4c8;
+  --fp-fault: #d33d32;
+}
+* { box-sizing: border-box }
+body { margin: 0; background: #171717; color: #101011; font: 16px system-ui; overflow: hidden; user-select: none; -webkit-user-select: none }
+.os-screen { width: 360px; height: 800px; position: absolute; top: 50%; left: 50%; margin: -400px -180px; overflow: hidden; background: white; touch-action: none }
+.os-app { position: absolute; inset: 0 }
+fp-screen, fp-display { flex: 1; min-height: 0; display: flex; flex-direction: column }
+fp-screen { height: 100%; padding: 18px 0 }
+fp-sheet { display: none; position: absolute; bottom: 0; width: 100%; background: var(--fp-key); padding: 16px; z-index: 10 }
+fp-sheet[open] { display: grid; gap: 16px }
+fp-button, button { appearance: none; cursor: pointer; font: inherit; border: 0; text-align: center; background: transparent; color: inherit; padding: 0 }
+fp-button { padding: 18px; border-radius: 18px; color: white; background: #111 }
+fp-segmented { display: flex; background: #eee; padding: 4px; border-radius: 18px }
+fp-segmented button { flex: 1; padding: 10px 0; font-size: 14px; border-radius: 14px }
+fp-segmented button[aria-pressed=true] { background: white }
+.st-head { padding: 0 16px; display: flex; align-items: center; justify-content: space-between; font-weight: 600 }
+.app-lg { font: 500 36px system-ui }
+.app-fine { color: var(--fp-ink-3); font-size: 14px }
+[hidden] { display: none !important }

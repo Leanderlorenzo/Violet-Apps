@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Dead West</title>
+  <link rel="stylesheet" href="../browser.css">
+
+</head>
+<body>
+  <main class="os-screen os-in-app"><div class="os-app" data-app="highmoon"></div></main>
+  <script data-violet-sound="dead-west" data-dock=".os-app" src="../sound/control.js"></script>
+  <script type="module">
+    import {mount} from '../browser.js'
+    import {highmoon} from './web/index.js'
+    mount(highmoon)
+  </script>
+</body>
+</html>

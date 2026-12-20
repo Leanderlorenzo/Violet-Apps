@@ -1,0 +1,13 @@
+[workspace]
+members = ["apps/*"]
+resolver = "2"
+[workspace.dependencies]
+violet = {path = "/Applications/Violet Agent.app/Contents/Resources/violet-runtime/apps/lib/violet", default-features = false}
+[profile.release]
+panic = "abort"
+[profile.agent]
+inherits = "release"
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

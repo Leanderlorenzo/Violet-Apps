@@ -1,0 +1,25 @@
+{
+  "dependencies": {
+    "esbuild": "^0.25.12",
+    "playwright": "^1.60.0",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.5.3"
+  },
+  "name": "mulholland-drive",
+  "private": true,
+  "scripts": {
+    "build": "node build.cjs",
+    "fixture": "node build.cjs test",
+    "test": "npm run build && node release.cjs",
+    "routes": "npm run fixture && node qa.cjs laps",
+    "touch": "npm run fixture && node touch.cjs",
+    "handling": "npm run fixture && node handling.cjs",
+    "dodges": "npm run fixture && node dodge.cjs",
+    "pursuit": "npm run fixture && node jam.cjs",
+    "crossfire": "npm run fixture && node action.cjs",
+    "prebuild": "python3 typeface.py",
+    "prefixture": "python3 typeface.py"
+  }
+}

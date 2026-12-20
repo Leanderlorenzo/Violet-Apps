@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#080a11" />
+    <link rel="icon" href="data:," />
+    <title>MAD MAX • Violet</title>
+    <style>
+      @font-face {
+        font-family: Mulholland;
+        src: url(data:font/ttf;base64,@TYPEFACE@) format('truetype');
+        font-display: block;
+      }
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+      }
+      html,
+      body {
+        margin: 0;
+        background: #080a11;
+        overflow: hidden;
+        overscroll-behavior: none;
+        touch-action: none;
+        color: #fff;
+        font-family: Mulholland, sans-serif;
+        width: 100%;
+        height: 100%;
+        height: 100dvh;
+        position: fixed;
+        inset: 0;
+      }
+      main {position:absolute;inset:0;container-type:size}
+      html.upright main {
+        width:min(100vw,56.25dvh);
+        margin-inline:auto;
+      }
+      main > canvas {
+        position: absolute;
+        inset: 0;
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+        cursor: pointer;
+      }
+      section {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        transition: opacity 0.24s;
+        opacity: 0;
+      }
+      section.on {
+        opacity: 1;
+      }
+      #intro,
+      #end {
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        align-items: center;
+        padding: 0 12px max(5.4vh, env(safe-area-inset-bottom));
+      }
+      body {
+        text-transform: uppercase;
+        font-synthesis: none;
+        -webkit-font-smoothing: antialiased;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+        text-align: center;
+        font-weight: 400;
+        white-space: nowrap;
+      }
+      h1,
+      h2,
+      p,
+      #street,
+      #score,
+      #status {
+        color: #fff;
+        background: transparent;
+        text-shadow:
+          0 0.06em 0.065em #02030bee,
+          0 0 0.2em #02030bb8;
+      }
+      h1,
+      h2 {
+        font-size: clamp(35px, min(5.48vw, 9.22vh), 123px);
+        line-height: 1;
+        padding: 0.163em 0.516em 0.085em;
+      }
+      h1 {
+        font-size: min(28cqw, 13.8cqh);
+        padding: 0 0 0.13em;
+        line-height: 0.91;
+        letter-spacing: -0.006em;
+        text-shadow:
+          0 0.024em 0.065em #03050bc7,
+          0 0 0.21em #02030a79;
+      }
+      h1 span {
+        display: block;
+        transform: scaleX(1.022);
+      }
+      h2 {
+        letter-spacing: 0.004em;
+      }
+      p,
+      #status,
+      #score {
+        line-height: 1.15;
+        letter-spacing: 0.026em;
+
+        text-shadow:
+          0 0.065em 0.035em #0c0a0a,
+          0 0 0.19em #030203e6;
+      }
+      p {
+        font-size: clamp(16px, min(1.74vw, 3.48vh), 32px);
+        margin-top: max(10px, 1.98vh);
+      }
+      #end {
+        justify-content: center;
+        padding-bottom: 0;
+      }
+      #end p {
+        margin: 2.2vh 0 0;
+      }
+      body:has(#end.on:not([data-wreck])) main > canvas {
+        filter: brightness(0.58);
+      }
+      #hud {
+        display: flex;
+        inset: auto auto max(3.63vh, env(safe-area-inset-bottom), 13px)
+          max(2.92vw, calc(env(safe-area-inset-left) + 10px), 22px);
+        flex-direction: column;
+        align-items: flex-start;
+        font-size: clamp(18px, 1.93vw, 36px);
+        max-width: calc(100% - 44px);
+      }
+      #panel {
+        position: relative;
+        display: flex;
+        align-items: stretch;
+        white-space: nowrap;
+        max-width: 100%;
+        gap: 0.82em;
+      }
+      #street,
+      #score {
+        padding: 0.16em 0.09em;
+        line-height: 1;
+      }
+      #street {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        letter-spacing: 0.012em;
+        max-width: min(59cqw, 23em);
+      }
+      #score {
+        letter-spacing: 0.012em;
+      }
+      #status {
+        position: absolute;
+        left: 0;
+        bottom: 117%;
+        font-size: 0.938em;
+        white-space: nowrap;
+      }
+      #status:empty {
+        display: none;
+      }
+      #status.dodge {
+        font-size: 1.32em;
+        text-shadow:
+          0 1px 3px #05060c,
+          0 0 0.2em #070911;
+        animation: call 0.24s ease-out both;
+      }
+      @keyframes call {
+        from {
+          opacity: 0.55;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+      @container (max-aspect-ratio: 1/1) {
+        h2 {
+          font-size: min(11.9cqw, 9vh);
+        }
+        p {
+          font-size: clamp(14px, 4.66cqw, 26px);
+        }
+        #info {
+          font-size: min(4.32cqw, 24px);
+          max-width: 90cqw;
+          white-space: normal;
+        }
+        #intro {
+          padding-bottom: max(7.6vh, calc(env(safe-area-inset-bottom) + 14px));
+        }
+        #hud {
+          bottom: max(5.2vh, calc(env(safe-area-inset-bottom) + 9px));
+          left: 50%;
+          transform: translateX(-50%);
+          font-size: clamp(15px, 5.12cqw, 27px);
+          max-width: 92cqw;
+        }
+        #status {
+          left: 50%;
+          transform: translateX(-50%);
+          bottom: 123%;
+        }
+      }
+    button,#select {font:inherit;text-transform:uppercase;color:white;text-shadow:0 .062em .055em #1b0b08,0 0 .157em #080611ba;background:transparent;border:0}
+    button {display:block;padding:0;touch-action:manipulation;cursor:pointer;min-height:44px;min-width:46px}
+    button:active {transform:scale(.91)}
+    #intro.on button,#end.on button {pointer-events:auto}
+    #intro {padding-bottom:max(5.6cqh,calc(env(safe-area-inset-bottom) + 14px))}
+    @container (min-aspect-ratio: 1/1) {
+      #intro {padding-bottom:max(3.4cqh,env(safe-area-inset-bottom))}
+      h1 {font-size: min(24cqw,12.4cqh)}
+      #select button {min-height:39px}
+    }
+    #select {display:flex;align-items:center;font-size:min(6.35cqw,4.1cqh);letter-spacing:.04em;line-height:1}
+    #select button {font:700 min(9.8cqw,6cqh)/1 Arial;padding:0 .29em .14em}
+    #ratings {display:flex;align-items:center;gap:1.24em;text-shadow:0 .065em .09em #120c0c,0 0 .26em #0e0805;font-size:clamp(12px,min(3.82cqw,2.48cqh),20px);letter-spacing:.055em;line-height:1.15;margin:.12em 0 .18em}
+    #ratings > span {display:inline-flex;align-items:center;gap:.56em}
+    #ratings [role=meter] {display:inline-block;letter-spacing:.115em;transform:skewX(-18deg) scaleX(1.15);transform-origin:center}
+    #ratings [role=meter] span+span {opacity:.27}
+    @container (max-height:470px) {#ratings {margin:0;font-size:12px} #intro #help {margin-top:.45em}}
+    #vehicle {text-align:center;min-width:42cqw}
+    #sky {position:absolute;top:max(2.5cqh,env(safe-area-inset-top));left:3cqw;padding:8px;font-size:min(4.54cqw,2.8cqh);letter-spacing:.055em}
+    main {--turn-right:max(3cqw,env(safe-area-inset-right),9px)}
+    .madmax-turn {
+      position:absolute;z-index:10;display:grid;place-items:center;
+      right:var(--turn-right);top:max(2.5cqh,env(safe-area-inset-top));
+      width:46px;height:44px;min-width:46px;pointer-events:auto;
+    }
+    .madmax-turn canvas {
+      display:block;width:37px;height:37px;pointer-events:none;
+      filter:drop-shadow(0 1px 1px #100e11d9) drop-shadow(0 0 3px #0807129c);
+    }
+    .madmax-turn:focus-visible {outline:2px solid white;outline-offset:-2px;border-radius:8px}
+    .madmax-turn:hover canvas {scale:1.05}
+    main:has(.madmax-turn) #best {right:calc(var(--turn-right) + 46px)}
+    #garage {margin-top:2.6cqh;font-size:min(5cqw,3.4cqh)}
+    #best {position:absolute;top:max(2.5cqh,env(safe-area-inset-top));right:3cqw;display:grid;align-items:center;margin:0;min-height:44px;padding:8px;font-size:min(4.54cqw,2.8cqh);letter-spacing:.055em}
+    #record {font-size:clamp(16px,min(7cqw,4.4cqh),38px);letter-spacing:.05em}
+    #end #result {font-size:min(11cqw,8.8cqh);padding-inline:0}
+    #end[data-wreck] {justify-content:flex-end;padding-bottom:max(3.5cqh,env(safe-area-inset-bottom))}
+    #end[data-wreck] p {margin-top:1cqh}
+    #end[data-wreck] #garage {margin-top:.62cqh}
+    @container (min-aspect-ratio: 5/4) {
+      #end[data-wreck] {width:39cqw;justify-content:center;padding:0}
+    }
+    #health {position:absolute;pointer-events:none;top:max(4.9cqh,calc(env(safe-area-inset-top) + 7px));width:min(53cqw,61cqh,332px);aspect-ratio:224/34;left:50%;transform:translateX(-50%)}
+    #help {margin-top:.65cqh;padding:0 1em;letter-spacing:.08em;font-size:clamp(20px,min(7cqw,4cqh),38px)}
+    #objective {position:absolute;left:50%;transform:translateX(-50%);bottom:max(5cqh,env(safe-area-inset-bottom),18px);pointer-events:none;font-size:clamp(22px,min(7.8cqw,4.2cqh),42px);letter-spacing:.045em}
+    #objective {opacity:0;transition:opacity .2s}
+    #hud[data-objective] #panel,#hud[data-objective] #status {opacity:0}
+    #hud.on[data-objective]+#objective,#hud:not([data-objective]) :is(#panel,#status) {opacity:1;transition:opacity .24s .16s}
+    #intro #best {top:calc(max(2.5cqh,env(safe-area-inset-top)) + 32px);font-size:min(3.72cqw,2.32cqh);min-height:1em}
+    #bearing {position:absolute;top:17%;pointer-events:none;color:white;font:700 clamp(26px,7cqw,42px)/1 Arial;text-shadow:0 1px 3px #180f0b,0 0 9px #ffb349;transform:translateY(-50%)}
+    #intro:not(.on) button,#end:not(.on) button {visibility:hidden}
+    @media (orientation:landscape) {
+      html.desktop:not(.upright) #sky {top:max(8px,calc(1.5vh + 1px))}
+      html.desktop:not(.upright) #sky {left:calc(2vw + 56px)}
+      html.desktop:not(.upright) main {--turn-right:max(2vw,env(safe-area-inset-right),9px)}
+      html.desktop:not(.upright) .madmax-turn {top:max(8px,calc(1.5vh + 1px))}
+      html.desktop:not(.upright) main:has(.madmax-turn) #best {right:calc(var(--turn-right) + 48px)}
+    }
+    #violet-sound {position:absolute;left:max(3cqw,env(safe-area-inset-left),8px);top:max(2.5cqh,env(safe-area-inset-top))}
+    html.desktop:not(.upright) #violet-sound {left:max(2vw,env(safe-area-inset-left),8px);top:max(8px,calc(1.5vh + 1px))}
+    #pause {
+      position:absolute;z-index:10;right:var(--turn-right);
+      top:max(2.5cqh,env(safe-area-inset-top));width:46px;height:44px;
+    }
+    #pause[hidden] {display:none}
+    #pause canvas {
+      display:block;width:24px;height:24px;margin:auto;pointer-events:none;
+      filter:drop-shadow(0 1px 1px #180e08ee) drop-shadow(0 0 2px #1a0d08bb);
+    }
+    #pause:focus-visible {outline:2px solid white;outline-offset:-2px;border-radius:8px}
+    @media (hover:hover) {#pause:hover canvas {scale:1.06}}
+    html.desktop:not(.upright) #pause {top:max(8px,calc(1.5vh + 1px))}
+    main:has(.madmax-turn) #pause {margin-top:46px}
+    @container (min-width: 480px) {
+      main:has(.madmax-turn) #pause {margin-top:0;right:calc(var(--turn-right) + 48px)}
+    }
+    main #sky {left:calc(max(3cqw,env(safe-area-inset-left),8px) + 46px)}
+    </style>
+  </head>
+  <body>
+    <main>
+    <canvas
+      aria-label="MAD MAX. Tap the left or right half to drift. Hold to tighten the turn. Release to accelerate."
+      tabindex="0"
+    ></canvas>
+    <section id="intro" class="on">
+      <h1 aria-label="MAD MAX"><span>MAD</span>MAX</h1>
+      <div id="select"><button type="button" id="prev" aria-label="Previous vehicle">&#8249;</button><span aria-live="polite" id="vehicle"></span><button type="button" id="next" aria-label="Next vehicle">&#8250;</button></div>
+      <div id="ratings">
+        <span>Speed<span role="meter" id="speed" aria-label="Speed" aria-valuemin="0" aria-valuemax="5"><span></span><span></span></span></span>
+        <span>Armor<span role="meter" id="armor" aria-label="Armor" aria-valuemin="0" aria-valuemax="5"><span></span><span></span></span></span>
+      </div>
+      <button type="button" id="sky" aria-label="Change start time"></button>
+      <p id="best"></p>
+      <button type="button" id="help" disabled>Loading MAD MAX</button>
+    </section>
+
+    <span id="bearing" aria-hidden="true" hidden></span>
+    <div id="health" role="meter" aria-label="Vehicle health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" hidden></div>
+    <section id="hud">
+      <div id="panel"><span id="street"></span><span id="score"></span></div>
+      <div id="status"></div>
+    </section>
+    <p id="objective">Save the chicks</p>
+    <section id="end" aria-live="polite">
+      <h2 id="result"></h2>
+      <p id="record"></p>
+      <p id="info"></p>
+      <p id="again"></p>
+      <button type="button" id="garage">Change vehicle</button>
+    </section>
+    <button type="button" id="pause" hidden aria-label="Pause game" aria-keyshortcuts="P">
+      <canvas width="24" height="24" aria-hidden="true"></canvas>
+    </button>
+    </main>
+    <script>
+      /*ENGINE*/
+    </script>
+    <!-- Three.js notice:
+LICENSES
+-->
+  </body>
+</html>

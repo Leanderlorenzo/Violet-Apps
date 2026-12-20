@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,height=device-height,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#211723">
+<title>Sunslip · Violet</title>
+<style>
+html,body{margin:0;overflow:hidden;background:#211723;overscroll-behavior:none}
+canvas{display:block;margin-inline:auto;width:min(100vw,52dvh);height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));margin-top:env(safe-area-inset-top);opacity:0;image-rendering:auto}
+canvas,button{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+/* The host uses a fixed logical screen inside its rotating glass. */
+.violet canvas{width:360px;height:800px;margin:0}
+button{position:fixed;appearance:none;padding:0;border:0;background:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:2px dashed #ec364b;outline-offset:-4px}
+body.flying canvas{cursor:none}
+</style></head>
+<body>
+<canvas aria-label="Sunslip. Survive the canyons. Dodge the tall spires. Steer with A and D, boost with Space and brake with S. On touchscreens drag sideways to steer and slide up to boost. Press P or Escape to pause."></canvas>
+<script>
+(async()=>{
+ const phone=parent!==window&&new URLSearchParams(location.search).get('violet')==='1';
+ const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d',{alpha:false});
+ if(phone)document.body.classList.toggle('violet',true);
+ const tell=(event,data={})=>{if(phone)parent.postMessage({type:'violet:sunslip-'+event,...data},location.origin)};
+ const wasm=Uint8Array.from(atob('__WASM__'),s=>s.charCodeAt(0));
+ const {instance:{exports:g}}=await WebAssembly.instantiate(wasm);
+ let touch=matchMedia('(pointer:coarse)').matches||(!matchMedia('(pointer:fine)').matches&&navigator.maxTouchPoints>0);
+ const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+ const storageKey='violet-sunslip-v1',state=()=>g.status(0);
+ const bytes=()=>new Uint8Array(g.memory.buffer,g.storage(),g.bytes());
+ let saved='',visible=true,last=0,lastState=-1,sig='',repaint=true,idle=0,ready=false;
+ let w=0,h=0,resize=true,scale=1,slow=0,fast=0,buffer=null,id=null;
+ function store(){
+  const data=btoa(String.fromCharCode(...bytes()));
+  if(data===saved)return;
+  saved=data;
+  if(phone)tell('save',{data});
+  else try{localStorage.setItem(storageKey,data)}catch{}
+ }
+ function restore(data){
+  if(!data)return;
+  try{const b=atob(data);if(b.length===g.bytes()){bytes().set(Uint8Array.from(b,c=>c.charCodeAt(0)));g.restore();saved=data}}catch{}
+ }
+ function fit(){
+  let x=canvas.clientWidth,y=canvas.clientHeight;
+  if(!x||!y){resize=true;return}
+  const k=scale*Math.min(1200/x,2160/y,Math.sqrt((touch||phone?1140000:1280000)/(x*y)),Math.max(1.5,devicePixelRatio||1));
+  const u=Math.max(160,Math.round(x*k)),v=Math.max(160,Math.round(y*k));
+  if(u!==w||v!==h){w=u;h=v;g.size(w,h);buffer=null}
+  resize=false;sig='';repaint=true;
+ }
+ fit();g.boot(+touch,+calm);g.studioMode(+phone);
+ if(phone){
+  await new Promise(resolve=>{
+   const receive=e=>{
+    if(e.source!==parent||e.origin!==location.origin||e.data?.type!=='violet:sunslip-load')return;
+    clearTimeout(limit);removeEventListener('message',receive);restore(e.data.data);resolve()
+   };
+   const limit=setTimeout(()=>{removeEventListener('message',receive);resolve()},1900);
+   addEventListener('message',receive);tell('boot');
+  });
+ }else try{restore(localStorage.getItem(storageKey))}catch{}
+ let ac,out,next=0,soundId=0,armed=false;
+ function enable(){
+  try{
+   if(!ac){ac=new AudioContext({latencyHint:'interactive'});out=ac.createGain();out.connect(ac.destination)}
+   if(ac.state!=='running')ac.resume();
+  }catch{}
+ }
+ function stream(){
+  const muted=g.status(1)||state()===5||state()===0||state()===4;
+  if(!ac||ac.state!=='running')return;
+  if(armed===!!muted){armed=!muted;out.gain.setTargetAtTime(armed?1:0,ac.currentTime,.009)}
+  if(muted)return;
+  next=Math.max(next,ac.currentTime+.003);
+  const rate=ac.sampleRate,n=Math.min(8192,Math.floor(rate*.038));
+  while(next<ac.currentTime+.085){
+   const b=ac.createBuffer(2,n,rate),src=ac.createBufferSource(),l=b.getChannelData(0),r=b.getChannelData(1);
+   const a=new Int16Array(g.memory.buffer,g.audio(n,rate),n),s=new Int16Array(g.memory.buffer,g.pan(),n);
+   for(let j=0;j<n;j++){l[j]=(a[j]-s[j])/32768;r[j]=(a[j]+s[j])/32768}
+   src.buffer=b;src.connect(out);src.start(next);next+=n/rate;
+  }
+ }
+ const keys={ArrowLeft:1,KeyA:1,ArrowRight:2,KeyD:2,KeyW:4,Space:4,ArrowUp:4,ShiftLeft:4,ShiftRight:4,KeyS:8,ArrowDown:8,KeyP:16,Escape:16,Enter:32,KeyM:64};
+ const held=new Set();
+ function inputMode(v){
+  if(touch!==v){touch=v;g.control(+v);sig='';resize=true}
+ }
+ function pause(){
+  g.pauseGame();held.clear();id=null;repaint=true;last=0;store();
+  if(ac)ac.suspend().catch(()=>{});
+ }
+ window.violetSound?.bind(()=>!g.status(1),()=>{g.key(64,1);g.key(64,0);repaint=true});
+ function keyboard(e){
+  const k=keys[e.code];if(!k||e.metaKey||e.ctrlKey||e.altKey)return;
+  const down=e.type==='keydown';
+  if(e.target?.tagName==='BUTTON'&&(e.code==='Space'||k===32)&&down)return;
+  e.preventDefault();if(e.repeat)return;
+  if(phone&&e.code==='Escape'&&down&&!state()){tell('exit');return}
+  if(down){inputMode(false);enable();held.add(e.code)}
+  else {held.delete(e.code);if([...held].some(c=>keys[c]===k))return}
+  g.key(k,+down);repaint=true;
+ }
+ for(const e of ['keydown','keyup'])addEventListener(e,keyboard);
+ function point(e){
+  const down=e.type==='pointerdown',move=e.type==='pointermove';
+  if(down&&id===null){
+   inputMode(e.pointerType!=='mouse');enable();id=e.pointerId;canvas.setPointerCapture(id);
+  }
+  if(e.pointerId!==id)return;
+  const rect=canvas.getBoundingClientRect();
+  g.contact(down?1:move?2:3,(e.clientX-rect.left)*w/rect.width,(e.clientY-rect.top)*h/rect.height);
+  if(!down&&!move)id=null;
+  repaint=true;idle=performance.now();
+ }
+ for(let e of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(e,point);
+ canvas.oncontextmenu=e=>e.preventDefault();
+ const buttons=[null];
+ for(let i=1;i<=8;i++){
+  const b=document.createElement('button');b.type='button';b.hidden=true;
+  const hover=(n=0,p=0)=>{g.hover(n,p);repaint=true};
+  b.onfocus=b.onpointerenter=()=>hover(i);
+  b.onpointerleave=b.onpointercancel=b.onblur=()=>hover();
+  b.onpointerdown=e=>{
+   // Start the launch under the finger so the same drag can steer.
+   // Transfer capture to the canvas before the start button disappears.
+   if(i===1&&e.pointerType==='touch'&&id===null){
+    e.preventDefault();point(e);last=0;return;
+   }
+   inputMode(e.pointerType!=='mouse');hover(i,1);enable()
+  };
+  b.onpointerup=()=>hover(i);
+  b.onclick=()=>{
+   if(b.hidden||!g.bounds(i,2))return;
+   if(i===7){store();tell('exit');return}
+   enable();g.trigger(i);repaint=true;last=0;id=null;held.clear();store()
+  };
+  document.body.append(b);buttons.push(b)
+ }
+ function menu(){
+  const key=[state(),g.status(1),touch,w,h].join('-');
+  if(sig===key)return;sig=key;
+  const labels=['','Start flight','Pause','Resume','Restart',g.status(1)?'Sound off':'Sound on','Title','Home','Fly again'];
+  const rect=canvas.getBoundingClientRect();
+  for(let i=1;i<=8;i++){
+   const b=buttons[i],dx=g.bounds(i,2);
+   b.hidden=!dx;
+   if(!dx)continue;
+   b.setAttribute('aria-label',labels[i]);
+   b.style.left=rect.left+rect.width*g.bounds(i,0)+'px';
+   b.style.top=rect.top+rect.height*g.bounds(i,1)+'px';
+   b.style.width=rect.width*dx+'px';
+   b.style.height=rect.height*g.bounds(i,3)+'px';
+  }
+ }
+ addEventListener('blur',pause);
+ addEventListener('pagehide',pause);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else last=0});
+ // Browser chrome can resize a phone during a continuous drag. Only a
+ // turn of the device changes axes enough to invalidate the gesture.
+ let landscape=canvas.clientWidth>canvas.clientHeight;
+ addEventListener('resize',()=>{
+  const next=canvas.clientWidth>canvas.clientHeight;
+  if(next!==landscape){id=null;g.contact(3,0,0)}
+  landscape=next;resize=true;
+ });
+ if(typeof ResizeObserver==='function')new ResizeObserver(()=>{resize=true}).observe(canvas);
+ if(phone)addEventListener('message',e=>{
+  if(e.source!==parent||e.origin!==location.origin||e.data?.type!=='violet:sunslip-active')return;
+  visible=!!e.data.active;if(!visible)pause();last=0
+ });
+ function frame(t){
+  requestAnimationFrame(frame);if(!visible||document.hidden)return;
+  if(resize||!ready)fit();
+  if(resize)return;
+  let m=state(),diff=last?t-last:16.7;
+  if(!repaint&&m===lastState&&(m>=4||diff<(m===0?30:10)))return;
+  const start=performance.now();
+  g.advance(Math.min(.14,diff*.001));last=t;
+  const p=g.pixels();
+  if(!buffer)buffer=new ImageData(new Uint8ClampedArray(g.memory.buffer,p,4*w*h),w,h);
+  if(w!==canvas.width)canvas.width=w;
+  if(h!==canvas.height)canvas.height=h;
+  ctx.putImageData(buffer,0,0);
+  if(!ready){canvas.style.opacity='1';ready=true;tell('ready')}
+  menu();stream();repaint=false;
+  if(state()!==lastState||g.status(1)!==lastMuted){lastState=state();lastMuted=g.status(1);store()}
+  if(soundId!==g.status(13)){
+   soundId=g.status(13);let type=g.status(14);
+   if(touch&&!calm){
+    let ms=type===5?36:type===8?40:12;
+    if(phone)tell('thump',{ms});else try{navigator.vibrate?.(ms)}catch{}
+   }
+  }
+  document.body.classList.toggle('flying',m===2&&t-idle>900);
+  let cost=performance.now()-start;
+  slow=cost>19?slow+1:Math.max(0,slow-1);fast=cost<9?fast+1:Math.max(0,fast-3);
+  if(slow>=8&&scale>.72){scale*=.89;resize=true;slow=fast=0}
+  if(fast>=119&&scale<.99){scale=Math.min(1,scale*1.061);resize=true;slow=fast=0}
+ }
+ let lastMuted=-1;
+ requestAnimationFrame(frame);
+})().catch(e=>{document.body.textContent='Unable to launch Sunslip. '+e.message;console.error(e)});
+</script></body></html>

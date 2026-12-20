@@ -1,0 +1,35 @@
+{
+  "dependencies": {
+    "esbuild": "^0.25.12",
+    "playwright": "^1.60.0",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.5.3"
+  },
+  "name": "mad-max",
+  "private": true,
+  "scripts": {
+    "prebuild": "python3 typeface.py",
+    "prefixture": "python3 typeface.py",
+    "build": "node build.cjs",
+    "fixture": "node build.cjs test",
+    "test": "npm run build && node mix-check.cjs && node sound-check.cjs && node release.cjs",
+    "touch": "npm run fixture && node playtime.cjs",
+    "art": "npm run fixture && node art-check.cjs",
+    "camera": "npm run fixture && node camera.cjs",
+    "handling": "npm run fixture && node handling-check.cjs",
+    "convoy": "npm run fixture && node convoy-check.cjs",
+    "rescue": "npm run fixture && node rescue-check.cjs",
+    "endless": "npm run fixture && node endless.cjs",
+    "chase": "npm run fixture && node cadence.cjs crossfire",
+    "stills": "npm run fixture && node review.cjs frame 0 4 9 15 28 38 48 53",
+    "music": "node album.cjs",
+    "effects": "node album.cjs --effects",
+    "transport": "npm run fixture && node transport.cjs && node transport.cjs wk",
+    "runs": "npm run fixture && node runs.cjs --all",
+    "record": "npm run build && npm run fixture && node movie.cjs crossfire",
+    "garage": "npm run fixture && node garage.cjs fleet drive",
+    "mix": "npm run fixture && node movie.cjs crossfire --audio"
+  }
+}
